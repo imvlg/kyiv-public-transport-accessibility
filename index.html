@@ -34,12 +34,10 @@
         map.createPane('routesPane'); map.getPane('routesPane').style.zIndex = 380;
         map.createPane('stopsPane');  map.getPane('stopsPane').style.zIndex = 400;
 
-        // Підкладка
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap', maxZoom: 19, updateWhenIdle: true, keepBuffer: 3
         }).addTo(map);
 
-        // === Будинки — тайли ===
         const housesLayer = L.tileLayer('titles/{z}/{x}/{y}.png', {
             opacity: 0.95, minZoom: 10, maxNativeZoom: 17, maxZoom: 18,
             updateWhenIdle: true, keepBuffer: 2, pane: 'housesPane'
@@ -54,35 +52,27 @@
             lat=180/Math.PI*(2*Math.atan(Math.exp(lat*Math.PI/180))-Math.PI/2);
             return [lng,lat];
         }
-        function fixGeom(coords){
-            if(typeof coords[0]==='number')
-                return Math.abs(coords[0])>180 ? to4326(coords[0],coords[1]) : coords;
-            return coords.map(fixGeom);
+        function fixGeom(c){
+            if(typeof c[0]==='number') return Math.abs(c[0])>180?to4326(c[0],c[1]):c;
+            return c.map(fixGeom);
         }
 
-        // === Матриці ===
         const matrixLayer = L.geoJSON(null, {
             pane: 'routesPane',
-            style: { color: '#0050c8', weight: 1.6, opacity: 0.7 }
+            style: { color:'#0050c8', weight:1.6, opacity:0.7 }
         }).addTo(map);
-
-        Promise.all(districts.map(d => loadJSON(d+'_matrix.geojson').then(m=>{
+        Promise.all(districts.map(d=>loadJSON(d+'_matrix.geojson').then(m=>{
             if(!m||!m.features) return;
-            m.features.forEach(ft=>{
-                if(ft.geometry&&ft.geometry.coordinates)
-                    ft.geometry.coordinates=fixGeom(ft.geometry.coordinates);
-            });
+            m.features.forEach(ft=>{ if(ft.geometry&&ft.geometry.coordinates)
+                ft.geometry.coordinates=fixGeom(ft.geometry.coordinates); });
             matrixLayer.addData(m);
         })));
 
-        // === Зупинки ===
         const stopFeatures = [];
-        const stopsRenderer = L.svg({ pane: 'stopsPane' });
-        const stopsGroup = L.layerGroup();   // обгортка для перемикача
+        const stopsRenderer = L.svg({ pane:'stopsPane' });
         let stopsLayer = null;
-        const STOP_ZOOM = 13;
 
-        Promise.all(districts.map(d => loadJSON(d+'_stops.geojson').then(s=>{
+        Promise.all(districts.map(d=>loadJSON(d+'_stops.geojson').then(s=>{
             if(!s||!s.features) return;
             s.features.forEach(f=>{
                 f.properties=f.properties||{}; f.properties._dist=d;
@@ -92,34 +82,24 @@
             });
         }))).then(()=>{
             stopsLayer = L.geoJSON({type:'FeatureCollection',features:stopFeatures}, {
+                pane:'stopsPane',
                 pointToLayer:(f,ll)=>L.circleMarker(ll,{
-                    renderer: stopsRenderer, radius:4, fillColor:'#e6261f',
+                    renderer:stopsRenderer, radius:4, fillColor:'#e6261f',
                     color:'#fff', weight:1, opacity:1, fillOpacity:1
                 }),
                 onEachFeature:(f,layer)=>{
                     const p=f.properties||{};
                     layer.bindPopup('<b>'+(p.name||p['name:uk']||p.ref||'Зупинка')+'</b>');
                 }
-            });
-            stopsGroup.addLayer(stopsLayer);
-            updateStops();
+            }).addTo(map);
+
+            L.control.layers(null, {
+                'Будинки': housesLayer,
+                'Зупинки': stopsLayer,
+                'Маршрути': matrixLayer
+            }, { collapsed:false }).addTo(map);
         });
 
-        function updateStops(){
-            if(!stopsLayer) return;
-            if(map.getZoom()>=STOP_ZOOM){ if(!map.hasLayer(stopsLayer)) stopsLayer.addTo(map); }
-            else { if(map.hasLayer(stopsLayer)) map.removeLayer(stopsLayer); }
-        }
-        map.on('zoomend', updateStops);
-
-        // === Перемикач шарів (кожен окремо) ===
-        L.control.layers(null, {
-            'Будинки': housesLayer,
-            'Зупинки': stopsGroup,
-            'Маршрути': matrixLayer
-        }, { collapsed: false }).addTo(map);
-
-        // === Легенда ===
         const legend = L.control({ position:'bottomright' });
         legend.onAdd = () => { const d=L.DomUtil.create('div','legend');
             d.innerHTML='<b>Відстань до зупинки</b>'+
