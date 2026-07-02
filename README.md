@@ -7,7 +7,7 @@ stops to the buildings within walking range.
 
 🔗 **[Map](https://imvlg.github.io/kyiv-public-transport-accessibility/)**
 
-![Map screenshot](screenshot.png)
+![Map screenshot](screenshot.jpg)
 
 ## About
 
